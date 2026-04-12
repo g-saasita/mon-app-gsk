@@ -1,0 +1,8 @@
+{
+  "name": "GSK Logistics Management",
+  "description": "A comprehensive logistics management system for GSK express transport agencies, featuring hierarchical access, parcel tracking, financial dashboards, and automated invoicing.",
+  "requestFramePermissions": [
+    "camera",
+    "geolocation"
+  ]
+}

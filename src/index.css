@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #facc15; /* yellow-400 */
+  --color-secondary: #000000;
+  --color-accent: #eab308; /* yellow-500 */
+}
+
+body {
+  background-color: #000000;
+  color: #ffffff;
+}
+
+.glass-card {
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px); /* Safari support */
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: rgba(250, 204, 21, 0.05);
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(250, 204, 21, 0.2);
+  border-radius: 10px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(250, 204, 21, 0.4);
+}
+
+/* Fallback for browsers that don't support backdrop-filter (like Android 6 Chrome 44) */
+@supports not (backdrop-filter: blur(10px)) {
+  .glass-card, [class*="backdrop-blur"] {
+    background: rgba(20, 20, 20, 0.95) !important;
+  }
+}
