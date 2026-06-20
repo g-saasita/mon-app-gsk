@@ -450,6 +450,10 @@ export default function App() {
       share_whatsapp: 'Partager via WhatsApp',
       offline_sync: 'Synchronisation Hors-Ligne',
       sync_pending: 'Synchronisation en attente...',
+      delete_permanent_confirm: 'Êtes-vous sûr de vouloir supprimer définitivement cet administrateur ? Cette action est irréversible.',
+      delete_temporary: 'Supprimer temporairement',
+      delete_permanent: 'Supprimer définitivement',
+      restore: 'Rétablir',
     },
     en: {
       dashboard: 'Dashboard',
@@ -703,6 +707,10 @@ export default function App() {
       share_whatsapp: 'Share via WhatsApp',
       offline_sync: 'Offline Sync',
       sync_pending: 'Sync pending...',
+      delete_permanent_confirm: 'Are you sure you want to permanently delete this administrator? This action is irreversible.',
+      delete_temporary: 'Temporary Delete',
+      delete_permanent: 'Permanent Delete',
+      restore: 'Restore',
     },
     ln: { // Lingala
       dashboard: 'Etando ya Mosala',
@@ -3018,7 +3026,10 @@ export default function App() {
                 label={t('agent')} 
                 options={[
                   { value: '', label: t('all_parcels') },
-                  ...users.filter(u => u.company_id === user?.company_id).map(u => ({ value: u.id, label: u.full_name }))
+                  ...users.filter(u => {
+                    if (['concepteur', 'assistant_concepteur'].includes(user?.role || '')) return true;
+                    return u.company_id === user?.company_id;
+                  }).map(u => ({ value: u.id, label: u.full_name }))
                 ]} 
                 value={filters.agentId} 
                 onChange={(e: any) => setFilters({...filters, agentId: e.target.value})} 
@@ -3243,12 +3254,22 @@ export default function App() {
       }
     };
 
-    const deleteUser = async (id: number) => {
+    const deleteUser = async (id: number, permanent = false) => {
+      if (permanent && !window.confirm(t('delete_permanent_confirm'))) return;
       try {
-        await api.delete(`/api/users/${id}`);
+        await api.delete(`/api/users/${id}${permanent ? '?permanent=true' : ''}`);
         fetchInitialData();
       } catch (e) {
         alert(t('delete_error'));
+      }
+    };
+
+    const restoreUser = async (id: number) => {
+      try {
+        await api.patch(`/api/users/${id}/status`, { status: 'active' });
+        fetchInitialData();
+      } catch (e) {
+        alert(t('error'));
       }
     };
 
@@ -3483,10 +3504,27 @@ export default function App() {
                         if (comp) setEditingCompany(comp);
                       }} className="text-yellow-400">Twilio</Button>
                       <Button variant="ghost" size="sm" onClick={() => changePassword(u)} className="text-yellow-400">Code</Button>
-                      <Button variant="ghost" size="sm" onClick={() => toggleStatus(u)} className={u.status === 'active' ? 'text-red-500' : 'text-emerald-500'}>
-                        {u.status === 'active' ? t('deactivate') : t('confirm')}
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => deleteUser(u.id)} className="text-red-600">{t('delete')}</Button>
+                      
+                      {u.status === 'deleted' ? (
+                        <>
+                          <Button variant="ghost" size="sm" onClick={() => restoreUser(u.id)} className="text-emerald-500">
+                            {t('restore')}
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => deleteUser(u.id, true)} className="text-red-600 font-bold">
+                            {t('delete_permanent')}
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <Button variant="ghost" size="sm" onClick={() => toggleStatus(u)} className={u.status === 'active' ? 'text-red-500' : 'text-emerald-500'}>
+                            {u.status === 'active' ? t('deactivate') : t('confirm')}
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => deleteUser(u.id)} className="text-red-400 italic">
+                            {t('delete_temporary')}
+                          </Button>
+                        </>
+                      )}
+                      
                       <Button variant="ghost" size="sm" onClick={() => api.patch(`/api/users/${u.id}`, { role: 'assistant_concepteur' }).then(fetchInitialData)} className="text-yellow-400">{t('promote_assistant')}</Button>
                     </div>
                   </div>

@@ -503,9 +503,11 @@ async function startServer() {
   app.get('/api/users', authenticate, (req: any, res) => {
     let users;
     if (req.user.role === 'concepteur' || req.user.role === 'assistant_concepteur') {
+      // Concepteur sees everyone, including soft-deleted
       users = db.prepare('SELECT id, username, role, company_id, status, full_name, permissions FROM users').all();
     } else if (['administrateur', 'sous_administrateur', 'superviseur'].includes(req.user.role)) {
-      users = db.prepare('SELECT id, username, role, company_id, status, full_name, permissions FROM users WHERE company_id = ?').all(req.user.company_id);
+      // Admins only see active/inactive users of their company, not deleted ones
+      users = db.prepare('SELECT id, username, role, company_id, status, full_name, permissions FROM users WHERE company_id = ? AND status != "deleted"').all(req.user.company_id);
     } else {
       return res.status(403).json({ error: 'Forbidden' });
     }
@@ -564,12 +566,17 @@ async function startServer() {
 
   app.delete('/api/users/:id', authenticate, (req: any, res) => {
     const { id } = req.params;
+    const { permanent } = req.query;
     
     // Authorization check: Only Concepteur can delete users
     if (req.user.role !== 'concepteur') return res.status(403).json({ error: 'Forbidden' });
     
     try {
-      db.prepare('DELETE FROM users WHERE id = ?').run(id);
+      if (permanent === 'true') {
+        db.prepare('DELETE FROM users WHERE id = ?').run(id);
+      } else {
+        db.prepare('UPDATE users SET status = "deleted" WHERE id = ?').run(id);
+      }
       res.json({ success: true });
     } catch (e: any) {
       res.status(500).json({ error: e.message });
