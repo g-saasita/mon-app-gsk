@@ -1358,8 +1358,7 @@ export default function App() {
 
   useEffect(() => {
     if (user) {
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${protocol}//${window.location.host}?token=${token}`);
+      const ws = new WebSocket(api.websocketUrl(token));
 
       ws.onmessage = (event) => {
         const data = JSON.parse(event.data);
@@ -1385,7 +1384,7 @@ export default function App() {
 
       return () => ws.close();
     }
-  }, [user]);
+  }, [user, token]);
 
   const markNotificationAsRead = async (id: number) => {
     try {

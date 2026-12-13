@@ -1,6 +1,7 @@
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'path';
+import { mkdirSync } from 'fs';
 import Database from 'better-sqlite3';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -12,8 +13,17 @@ import http from 'http';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const db = new Database('gsk_logistics.db');
-const JWT_SECRET = process.env.JWT_SECRET || 'gsk-secret-key-2026';
+const databasePath = process.env.DATABASE_PATH || 'gsk_logistics.db';
+if (process.env.NODE_ENV === 'production' && !process.env.DATABASE_PATH) {
+  throw new Error('DATABASE_PATH must point to a persistent volume in production');
+}
+mkdirSync(path.dirname(path.resolve(databasePath)), { recursive: true });
+
+const db = new Database(databasePath);
+const JWT_SECRET = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'gsk-secret-key-2026');
+if (!JWT_SECRET) {
+  throw new Error('JWT_SECRET must be set in production');
+}
 
 // Initialize Database Schema
 db.exec(`
@@ -264,12 +274,17 @@ try {
 
 // Seed Concepteur if not exists
 const seedConcepteur = () => {
-  const row = db.prepare('SELECT * FROM users WHERE username = ?').get('concepteur');
+  const row = db.prepare('SELECT * FROM users WHERE role = ? LIMIT 1').get('concepteur');
   if (!row) {
-    const hash = bcrypt.hashSync('admin123', 10);
+    const username = process.env.INITIAL_ADMIN_USERNAME || (process.env.NODE_ENV === 'production' ? '' : 'concepteur');
+    const password = process.env.INITIAL_ADMIN_PASSWORD || (process.env.NODE_ENV === 'production' ? '' : 'admin123');
+    if (!username || !password) {
+      throw new Error('INITIAL_ADMIN_USERNAME and INITIAL_ADMIN_PASSWORD are required to initialize production');
+    }
+    const hash = bcrypt.hashSync(password, 10);
     db.prepare('INSERT INTO users (username, password_hash, role, full_name) VALUES (?, ?, ?, ?)')
-      .run('concepteur', hash, 'concepteur', 'Concepteur GSK');
-    console.log('Default concepteur created: concepteur / admin123');
+      .run(username, hash, 'concepteur', process.env.INITIAL_ADMIN_NAME || 'Concepteur GSK');
+    console.log(`Initial concepteur created for username: ${username}`);
   } else {
     console.log('Concepteur user already exists');
   }
@@ -299,7 +314,40 @@ const sendSMS = async (companyId: number, to: string, message: string) => {
 async function startServer() {
   const app = express();
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ server });
+  const normalizeOrigin = (value: string | undefined) => {
+    if (!value) return null;
+    try {
+      const url = new URL(value);
+      return url.protocol === 'http:' || url.protocol === 'https:' ? url.origin : null;
+    } catch {
+      return null;
+    }
+  };
+  const frontendOrigins = new Set(
+    (process.env.FRONTEND_ORIGINS || '')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean)
+      .map((origin) => {
+        const normalized = normalizeOrigin(origin);
+        if (!normalized) throw new Error(`Invalid frontend origin: ${origin}`);
+        return normalized;
+      }),
+  );
+  if (process.env.NODE_ENV === 'production' && frontendOrigins.size === 0) {
+    throw new Error('FRONTEND_ORIGINS must contain the deployed frontend origin in production');
+  }
+
+  const wss = new WebSocketServer({
+    server,
+    verifyClient: ({ origin }, done) => {
+      const requestOrigin = normalizeOrigin(origin);
+      const allowed = frontendOrigins.size === 0 && process.env.NODE_ENV !== 'production'
+        ? true
+        : requestOrigin !== null && frontendOrigins.has(requestOrigin);
+      done(allowed, 403, 'Origin not allowed');
+    },
+  });
 
   const broadcast = (companyId: number | null, data: any) => {
     wss.clients.forEach((client) => {
@@ -368,7 +416,30 @@ async function startServer() {
     });
   }, 3600000);
 
+  app.use((req, res, next) => {
+    const requestOrigin = normalizeOrigin(req.get('origin'));
+    if (!requestOrigin) {
+      if (req.method === 'OPTIONS') return res.sendStatus(204);
+      return next();
+    }
+    if (frontendOrigins.size > 0 && !frontendOrigins.has(requestOrigin)) {
+      return res.status(403).json({ error: 'Origin not allowed' });
+    }
+    if (frontendOrigins.has(requestOrigin)) {
+      res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    }
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    next();
+  });
   app.use(express.json({ limit: '50mb' }));
+
+  app.get('/api/health', (_req, res) => {
+    db.prepare('SELECT 1').get();
+    res.json({ status: 'ok' });
+  });
 
   // Global Error Handler for JSON responses
   const errorHandler = (err: any, req: any, res: any, next: any) => {
@@ -1108,8 +1179,9 @@ async function startServer() {
     });
   }
 
-  server.listen(3000, '0.0.0.0', () => {
-    console.log('Server running on http://0.0.0.0:3000');
+  const port = Number(process.env.PORT || 3000);
+  server.listen(port, '0.0.0.0', () => {
+    console.log(`Server running on http://0.0.0.0:${port}`);
   });
 }
 
