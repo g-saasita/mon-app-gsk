@@ -34,6 +34,7 @@ Déployez le `Dockerfile` comme service Web sur Render, Railway ou un hôte Dock
 | `PORT` | Port fourni par l’hébergeur (le conteneur écoute aussi sur `3000` par défaut) |
 | `JWT_SECRET` | Secret aléatoire long et privé |
 | `INITIAL_ADMIN_USERNAME` | Identifiant du compte concepteur initial (uniquement utilisé si la base est vide) |
+| `INITIAL_ADMIN_NAME` | Nom affiché pour ce compte |
 | `INITIAL_ADMIN_PASSWORD` | Mot de passe unique et robuste du compte initial |
 | `FRONTEND_ORIGINS` | Origine(s) exacte(s) du frontend, séparées par des virgules |
 | `DATABASE_PATH` | Chemin du fichier SQLite sur le volume persistant, par exemple `/var/data/gsk_logistics.db` |

@@ -283,7 +283,7 @@ const seedConcepteur = () => {
     }
     const hash = bcrypt.hashSync(password, 10);
     db.prepare('INSERT INTO users (username, password_hash, role, full_name) VALUES (?, ?, ?, ?)')
-      .run(username, hash, 'concepteur', 'Concepteur GSK');
+      .run(username, hash, 'concepteur', process.env.INITIAL_ADMIN_NAME || 'Concepteur GSK');
     console.log(`Initial concepteur created for username: ${username}`);
   } else {
     console.log('Concepteur user already exists');
