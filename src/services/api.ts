@@ -1,4 +1,4 @@
-const API_BASE = '';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
 const getHeaders = () => {
   const token = localStorage.getItem('gsk_token');
@@ -8,7 +8,18 @@ const getHeaders = () => {
   };
 };
 
+const getWebSocketUrl = (token: string) => {
+  const url = new URL(API_BASE || window.location.origin, window.location.origin);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  url.pathname = '/';
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('token', token);
+  return url.toString();
+};
+
 export const api = {
+  websocketUrl: getWebSocketUrl,
   async post(endpoint: string, data: any) {
     const res = await fetch(`${API_BASE}${endpoint}`, {
       method: 'POST',
